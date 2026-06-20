@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adobe Photoshop「去除背景」页面 — 架构与UI设计分析</title>
+    <style>
+        :root {
+            --adobe-red: #FA0F00;
+            --ps-blue: #31A8FF;
+            --cta-blue: #1473E6;
+            --bg-main: #FFFFFF;
+            --bg-card: #F8F8F8;
+            --bg-dark: #1A1A1A;
+            --text-primary: #1A1A1A;
+            --text-secondary: #6E6E6E;
+            --text-light: #8C8C8C;
+            --border: #E5E5E5;
+            --success: #2D9C40;
+            --error: #E34850;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, "Adobe Clean", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: #f0f0f0;
+            color: var(--text-primary);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 960px;
+            margin: 0 auto;
+            background: var(--bg-main);
+            box-shadow: 0 0 40px rgba(0,0,0,0.08);
+        }
+
+        /* Header */
+        .report-header {
+            background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+            color: white;
+            padding: 60px 48px 48px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .report-header::before {
+            content: "";
+            position: absolute;
+            top: -50%;
+            right: -10%;
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, rgba(49,168,255,0.15) 0%, transparent 70%);
+            border-radius: 50%;
+        }
+
+        .header-badge {
+            display: inline-block;
+            background: rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: rgba(255,255,255,0.9);
+            font-size: 13px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            margin-bottom: 20px;
+            letter-spacing: 0.5px;
+        }
+
+        .report-header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 12px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .report-header .subtitle {
+            font-size: 16px;
+            color: rgba(255,255,255,0.7);
+            margin-bottom: 24px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .header-meta {
+            display: flex;
+            gap: 32px;
+            flex-wrap: wrap;
+            position: relative;
+            z-index: 1;
+        }
+
+        .meta-item {
+            font-size: 13px;
+            color: rgba(255,255,255,0.6);
+        }
+
+        .meta-item strong {
+            color: rgba(255,255,255,0.9);
+            font-weight: 500;
+        }
+
+        /* Tab Nav */
+        .tab-nav {
+            display: flex;
+            background: white;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 18px 24px;
+            background: none;
+            border: none;
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+            border-bottom: 3px solid transparent;
+            font-family: inherit;
+        }
+
+        .tab-btn:hover {
+            color: var(--text-primary);
+            background: #fafafa;
+        }
+
+        .tab-btn.active {
+            color: var(--cta-blue);
+            border-bottom-color: var(--cta-blue);
+        }
+
+        .tab-content {
+            display: none;
+            padding: 40px 48px;
+        }
+
+        .tab-content.active {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Typography */
+        h2 {
+            font-size: 24px;
+            font-weight: 700;
+            margin: 40px 0 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid var(--border);
+            color: var(--text-primary);
+        }
+
+        h2:first-child {
+            margin-top: 0;
+        }
+
+        h2 .section-num {
+            display: inline-block;
+            background: var(--cta-blue);
+            color: white;
+            font-size: 14px;
+            width: 28px;
+            height: 28px;
+            line-height: 28px;
+            text-align: center;
+            border-radius: 6px;
+            margin-right: 10px;
+            vertical-align: middle;
+        }
+
+        h3 {
+            font-size: 17px;
+            font-weight: 600;
+            margin: 28px 0 12px;
+            color: var(--text-primary);
+        }
+
+        p {
+            font-size: 15px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            line-height: 1.7;
+        }
+
+        ul, ol {
+            margin: 12px 0 16px 20px;
+        }
+
+        li {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+            line-height: 1.6;
+        }
+
+        code {
+            background: #f0f0f0;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-family: "SF Mono", "Fira Code", monospace;
+            color: var(--adobe-red);
+        }
+
+        /* Tables */
+        .table-wrap {
+            overflow-x: auto;
+            margin: 16px 0 24px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        th {
+            background: #f5f5f5;
+            padding: 12px 16px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-primary);
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-secondary);
+            vertical-align: top;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr:hover td {
+            background: #fafbff;
+        }
+
+        /* Cards */
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 16px;
+            margin: 16px 0 24px;
+        }
+
+        .info-card {
+            background: var(--bg-card);
+            border-radius: 10px;
+            padding: 20px;
+            border: 1px solid var(--border);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .info-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+        }
+
+        .info-card .card-icon {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+
+        .info-card h4 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: var(--text-primary);
+        }
+
+        .info-card p {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin: 0;
+            line-height: 1.5;
+        }
+
+        /* Code blocks */
+        .code-block {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 20px 24px;
+            border-radius: 10px;
+            overflow-x: auto;
+            margin: 16px 0 24px;
+            font-family: "SF Mono", "Fira Code", "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .code-block .ck-comment { color: #6A9955; }
+        .code-block .ck-key { color: #569CD6; }
+        .code-block .ck-val { color: #CE9178; }
+        .code-block .ck-arrow { color: #D4D4D4; }
+
+        /* Callout */
+        .callout {
+            background: linear-gradient(135deg, #eff6ff 0%, #f0f7ff 100%);
+            border-left: 4px solid var(--cta-blue);
+            padding: 16px 20px;
+            border-radius: 0 8px 8px 0;
+            margin: 16px 0 24px;
+        }
+
+        .callout p {
+            margin: 0;
+            color: var(--text-primary);
+            font-size: 14px;
+        }
+
+        .callout-warning {
+            background: linear-gradient(135deg, #fff8ed 0%, #fff5e6 100%);
+            border-left-color: #f59e0b;
+        }
+
+        .callout-success {
+            background: linear-gradient(135deg, #f0fdf4 0%, #f0fff8 100%);
+            border-left-color: var(--success);
+        }
+
+        /* Color palette */
+        .color-palette {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 12px;
+            margin: 16px 0 24px;
+        }
+
+        .color-swatch {
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .color-swatch:hover {
+            transform: scale(1.05);
+        }
+
+        .color-swatch .swatch-color {
+            height: 60px;
+        }
+
+        .color-swatch .swatch-info {
+            padding: 8px 10px;
+            background: white;
+        }
+
+        .color-swatch .swatch-name {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .color-swatch .swatch-hex {
+            font-size: 11px;
+            color: var(--text-light);
+            font-family: monospace;
+        }
+
+        /* Tags */
+        .tag {
+            display: inline-block;
+            font-size: 12px;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-weight: 500;
+            margin: 2px;
+        }
+
+        .tag-blue { background: #e8f2ff; color: #1473E6; }
+        .tag-red { background: #ffeaea; color: #FA0F00; }
+        .tag-green { background: #e8f9ee; color: #2D9C40; }
+        .tag-gray { background: #f0f0f0; color: #6E6E6E; }
+        .tag-purple { background: #f3eaff; color: #7c3aed; }
+
+        /* Summary box */
+        .summary-box {
+            background: linear-gradient(135deg, #f8f9ff 0%, #f0f4ff 100%);
+            border: 1px solid #d0e0ff;
+            border-radius: 12px;
+            padding: 24px 28px;
+            margin: 24px 0;
+        }
+
+        .summary-box h3 {
+            margin-top: 0;
+            color: var(--cta-blue);
+        }
+
+        /* Divider */
+        .divider {
+            height: 1px;
+            background: var(--border);
+            margin: 32px 0;
+        }
+
+        /* Footer */
+        .report-footer {
+            background: var(--bg-dark);
+            color: rgba(255,255,255,0.6);
+            padding: 32px 48px;
+            text-align: center;
+            font-size: 13px;
+        }
+
+        .report-footer a {
+            color: var(--ps-blue);
+            text-decoration: none;
+        }
+
+        /* Architecture diagram */
+        .arch-diagram {
+            background: #fafafa;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            margin: 16px 0 24px;
+            font-family: "SF Mono", monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            overflow-x: auto;
+            white-space: pre;
+            color: var(--text-primary);
+        }
+
+        @media (max-width: 768px) {
+            .report-header { padding: 40px 24px 32px; }
+            .report-header h1 { font-size: 22px; }
+            .tab-content { padding: 24px 20px; }
+            h2 { font-size: 20px; }
+            .header-meta { flex-direction: column; gap: 8px; }
+            .tab-btn { font-size: 13px; padding: 14px 8px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <!-- Header -->
+    <div class="report-header">
+        <span class="header-badge">网站分析报告</span>
+        <h1>Adobe Photoshop「去除背景」页面</h1>
+        <p class="subtitle">网站架构 & UI 设计深度分析</p>
+        <div class="header-meta">
+            <div class="meta-item"><strong>分析对象：</strong>adobe.com/products/photoshop/remove-background</div>
+            <div class="meta-item"><strong>分析日期：</strong>2026-06-20</div>
+            <div class="meta-item"><strong>页面类型：</strong>功能营销着陆页</div>
+        </div>
+    </div>
+
+    <!-- Tab Navigation -->
+    <div class="tab-nav">
+        <button class="tab-btn active" onclick="switchTab('arch')">🏗️ 网站架构分析</button>
+        <button class="tab-btn" onclick="switchTab('ui')">🎨 UI 设计分析</button>
+    </div>
+
+    <!-- ==================== TAB 1: Architecture ==================== -->
+    <div class="tab-content active" id="tab-arch">
+
+        <h2><span class="section-num">1</span>技术架构概览</h2>
+
+        <h3>技术栈推断</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>层级</th>
+                        <th>技术</th>
+                        <th>说明</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>CMS / 后端</td>
+                        <td><strong>Adobe Experience Manager (AEM)</strong></td>
+                        <td>Adobe 官网统一 CMS，基于 OSGi + Apache Sling + JCR (Oak) 架构</td>
+                    </tr>
+                    <tr>
+                        <td>前端渲染</td>
+                        <td><strong>AEM Edge Delivery / Helix</strong></td>
+                        <td>文档驱动的内容分发，支持 SSR，利于 SEO</td>
+                    </tr>
+                    <tr>
+                        <td>前端框架</td>
+                        <td><strong>React（部分组件）+ 原生 JS</strong></td>
+                        <td>交互组件使用 React，静态内容由 AEM 模板生成</td>
+                    </tr>
+                    <tr>
+                        <td>CDN / 边缘计算</td>
+                        <td><strong>Adobe Edge CDN</strong></td>
+                        <td>全球分布边缘节点，确保低延迟内容交付</td>
+                    </tr>
+                    <tr>
+                        <td>样式系统</td>
+                        <td><strong>Adobe Spectrum Design System</strong></td>
+                        <td>Adobe 统一设计语言系统，提供一致的 CSS 组件库</td>
+                    </tr>
+                    <tr>
+                        <td>分析追踪</td>
+                        <td><strong>Adobe Analytics + Adobe Target</strong></td>
+                        <td>用户行为分析、A/B 测试和个性化推荐</td>
+                    </tr>
+                    <tr>
+                        <td>营销追踪</td>
+                        <td><strong>UTM 参数 + Adobe Marketo</strong></td>
+                        <td>多维度营销追踪参数（sdid、mv、ef_id、s_kwcid 等）</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>页面加载架构</h3>
+        <div class="code-block"><span class="ck-comment"># 混合渲染策略</span>
+用户请求
+  │
+  ▼
+Adobe Edge CDN（边缘缓存）
+  │
+  ├─ 静态资源（CSS/JS/图片） <span class="ck-arrow">─→</span> CDN 缓存命中，直接返回
+  ├─ HTML 页面 <span class="ck-arrow">─→</span> AEM Edge Delivery SSR 渲染
+  └─ 动态交互组件 <span class="ck-arrow">─→</span> React Hydration（客户端水合）</div>
+
+        <div class="callout">
+            <p>页面采用<strong>混合渲染策略</strong>：首屏内容通过 SSR 快速呈现（利于 SEO 和 LCP），交互组件在客户端水合后激活，图片资源通过懒加载和响应式 <code>srcset</code> 优化。</p>
+        </div>
+
+        <h2><span class="section-num">2</span>页面结构架构</h2>
+
+        <h3>整体页面层级</h3>
+        <div class="arch-diagram">┌─────────────────────────────────────────┐
+│              &lt;head&gt;                     │
+│  Meta / SEO / Open Graph / Schema.org   │
+│  CSS 预加载 / 字体预加载                  │
+├─────────────────────────────────────────┤
+│         Global Header（全局头部）          │
+│  Adobe Logo | 导航 | 搜索 | 登录/注册     │
+├─────────────────────────────────────────┤
+│   Hero Section（英雄区域）                │
+│   标题 + 副标题 + AI 上传交互组件          │
+├─────────────────────────────────────────┤
+│   Feature Grid（功能网格区 - 4卡片）       │
+├─────────────────────────────────────────┤
+│   How-To Steps（操作步骤 - 5步教程）       │
+├─────────────────────────────────────────┤
+│   CTA Section（行动号召区）                │
+├─────────────────────────────────────────┤
+│         Global Footer（全局页脚）          │
+└─────────────────────────────────────────┘</div>
+
+        <h3>内容区块详解</h3>
+        <div class="card-grid">
+            <div class="info-card">
+                <div class="card-icon">🚀</div>
+                <h4>Hero 英雄区</h4>
+                <p>核心价值主张 + AI 图片上传组件。支持 JPEG/JPG/PNG，最大 40MB，5 种错误处理场景。</p>
+            </div>
+            <div class="info-card">
+                <div class="card-icon">🔲</div>
+                <h4>功能网格区</h4>
+                <p>Grid width 8 布局，4 个功能卡片：黑白画笔、边缘精修、透明背景、AI 生成背景。</p>
+            </div>
+            <div class="info-card">
+                <div class="card-icon">📝</div>
+                <h4>操作步骤区</h4>
+                <p>M spacing bottom 布局，5 步引导式教程：选照片 → 移除 → 精修 → 替换 → 调整。</p>
+            </div>
+            <div class="info-card">
+                <div class="card-icon">🎯</div>
+                <h4>CTA + 页脚</h4>
+                <p>试用/购买行动号召 + Adobe 标准页脚（产品导航、法律条款、语言选择器）。</p>
+            </div>
+        </div>
+
+        <h2><span class="section-num">3</span>信息架构（IA）</h2>
+
+        <h3>导航层级</h3>
+        <div class="code-block">Adobe.com（首页）
+  └── Products（产品）
+      └── Photoshop（产品页）
+          └── <span class="ck-val">Remove Background</span> <span class="ck-comment">← 当前页面（第3层）</span></div>
+
+        <h3>内容组织模式</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>模式</th><th>应用位置</th><th>目的</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><span class="tag tag-blue">倒金字塔</span></td><td>Hero 区先给核心价值</td><td>快速传达核心信息</td></tr>
+                    <tr><td><span class="tag tag-purple">F型阅读</span></td><td>功能网格横向卡片</td><td>符合自然扫描习惯</td></tr>
+                    <tr><td><span class="tag tag-green">步骤引导</span></td><td>5 步操作教程</td><td>降低认知负荷</td></tr>
+                    <tr><td><span class="tag tag-red">行动漏斗</span></td><td>了解→功能→教程→CTA</td><td>推动转化</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>营销追踪参数体系</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>参数</th><th>含义</th></tr></thead>
+                <tbody>
+                    <tr><td><code>sdid</code></td><td>Adobe 内部安全/追踪 ID</td></tr>
+                    <tr><td><code>mv</code> / <code>mv2</code></td><td>营销载体（搜索引擎 / 付费搜索）</td></tr>
+                    <tr><td><code>ef_id</code></td><td>效果追踪 ID（Google Ads 点击 ID）</td></tr>
+                    <tr><td><code>s_kwcid</code></td><td>Adobe Search Keyword Channel ID</td></tr>
+                    <tr><td><code>gad_source</code></td><td>Google Ads 来源标记</td></tr>
+                    <tr><td><code>gclid</code></td><td>Google Click ID（跨渠道归因）</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="callout callout-warning">
+            <p>这体现了 Adobe <strong>全链路营销归因体系</strong>的设计——从搜索点击到页面访问全程可追踪，支持跨渠道 ROI 分析。</p>
+        </div>
+
+        <h2><span class="section-num">4</span>组件架构</h2>
+
+        <div class="code-block">Page（页面根组件）
+├── GlobalHeader
+│   ├── Logo / PrimaryNav / SearchBar / AccountActions
+├── Hero
+│   ├── HeroTitle / HeroDescription
+│   └── <span class="ck-val">AIUploadWidget</span> <span class="ck-comment"># 核心交互组件</span>
+│       ├── DropZone（拖放区域）
+│       ├── FileValidator（文件校验）
+│       ├── ErrorMessages（错误提示 ×5）
+│       └── LegalNotice（法律声明）
+├── FeatureGrid → FeatureCard × 4
+├── HowToSteps → Step × 5
+├── CTASection → CTABtn × 2
+└── GlobalFooter
+    ├── FooterLinks / SocialLinks / LanguageSelector / LegalText</div>
+
+        <h3>关键组件设计特征</h3>
+        <ul>
+            <li><strong>AIUploadWidget</strong>：页面最核心交互组件，直接在浏览器中完成 AI 去背景体验，无需安装软件。采用<strong>渐进式增强</strong>策略。</li>
+            <li><strong>FeatureCard</strong>：标准化卡片组件，支持 <code>static links</code> 模式，便于 AEM 内容编辑管理。</li>
+            <li><strong>布局修饰符</strong>：通过 <code>style</code> 属性控制布局变体（如 <code>Grid width 8</code>、<code>M spacing bottom</code>），这是 AEM 内容作者在文档中直接配置的布局指令。</li>
+        </ul>
+
+        <h2><span class="section-num">5</span>SEO / 可访问性 / 性能</h2>
+
+        <div class="card-grid">
+            <div class="info-card">
+                <div class="card-icon">🔍</div>
+                <h4>SEO 架构</h4>
+                <p>品牌后缀标题模式、Schema.org 结构化数据、语义化 HTML、Canonical URL、Open Graph 分享优化。</p>
+            </div>
+            <div class="info-card">
+                <div class="card-icon">♿</div>
+                <h4>可访问性</h4>
+                <p>遵循 WCAG 2.1 AA 标准，图片 Alt 文本，ARIA 标签，键盘导航，颜色对比度合规。</p>
+            </div>
+            <div class="info-card">
+                <div class="card-icon">⚡</div>
+                <h4>性能优化</h4>
+                <p>SSR 保障 LCP，按需水合保障 INP，预设图片尺寸防 CLS，CDN + 懒加载 + 代码分割。</p>
+            </div>
+        </div>
+
+        <div class="summary-box">
+            <h3>架构总结</h3>
+            <p>该页面体现了 Adobe 官网的<strong>企业级架构特征</strong>：内容与表现分离（AEM 驱动）、混合渲染策略（SSR + CSR）、组件化设计（Spectrum 系统）、全链路营销追踪、渐进式增强、性能优先的多层优化。是一个成熟的 B2B/B2C 混合型营销技术架构典范。</p>
+        </div>
+
+    </div>
+
+    <!-- ==================== TAB 2: UI Design ==================== -->
+    <div class="tab-content" id="tab-ui">
+
+        <h2><span class="section-num">1</span>设计系统基础</h2>
+
+        <p>Adobe 全线产品使用统一的 <strong>Spectrum Design System</strong>，该页面严格遵循其设计规范。</p>
+
+        <h3>色彩体系</h3>
+        <div class="color-palette">
+            <div class="color-swatch">
+                <div class="swatch-color" style="background: #FA0F00;"></div>
+                <div class="swatch-info"><div class="swatch-name">Adobe 红</div><div class="swatch-hex">#FA0F00</div></div>
+            </div>
+            <div class="color-swatch">
+                <div class="swatch-color" style="background: #31A8FF;"></div>
+                <div class="swatch-info"><div class="swatch-name">PS 蓝</div><div class="swatch-hex">#31A8FF</div></div>
+            </div>
+            <div class="color-swatch">
+                <div class="swatch-color" style="background: #1473E6;"></div>
+                <div class="swatch-info"><div class="swatch-name">CTA 蓝</div><div class="swatch-hex">#1473E6</div></div>
+            </div>
+            <div class="color-swatch">
+                <div class="swatch-color" style="background: #1A1A1A;"></div>
+                <div class="swatch-info"><div class="swatch-name">主文字</div><div class="swatch-hex">#1A1A1A</div></div>
+            </div>
+            <div class="color-swatch">
+                <div class="swatch-color" style="background: #6E6E6E;"></div>
+                <div class="swatch-info"><div class="swatch-name">次文字</div><div class="swatch-hex">#6E6E6E</div></div>
+            </div>
+            <div class="color-swatch">
+                <div class="swatch-color" style="background: #2D9C40;"></div>
+                <div class="swatch-info"><div class="swatch-name">成功色</div><div class="swatch-hex">#2D9C40</div></div>
+            </div>
+            <div class="color-swatch">
+                <div class="swatch-color" style="background: #E34850;"></div>
+                <div class="swatch-info"><div class="swatch-name">错误色</div><div class="swatch-hex">#E34850</div></div>
+            </div>
+            <div class="color-swatch">
+                <div class="swatch-color" style="background: #F5F5F5; border-bottom: 1px solid #e5e5e5;"></div>
+                <div class="swatch-info"><div class="swatch-name">次背景</div><div class="swatch-hex">#F5F5F5</div></div>
+            </div>
+        </div>
+
+        <div class="callout">
+            <p><strong>配色策略</strong>：白色主基调营造简洁专业感；Adobe 红用于品牌识别，PS 蓝用于产品关联；蓝色 CTA 按钮与白色背景强对比引导行动；整体低饱和度避免视觉疲劳。</p>
+        </div>
+
+        <h3>字体系统</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>字体角色</th><th>字体族</th><th>字重</th><th>应用</th></tr></thead>
+                <tbody>
+                    <tr><td>标题字体</td><td>Adobe Clean（品牌定制）</td><td>Bold / SemiBold</td><td>H1、H2 标题</td></tr>
+                    <tr><td>正文字体</td><td>Adobe Clean</td><td>Regular / Medium</td><td>正文、描述</td></tr>
+                    <tr><td>辅助字体</td><td>Source Sans Pro（后备）</td><td>Regular</td><td>UI 元素、按钮</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>字号层级（Spectrum 设计令牌）</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>层级</th><th>桌面端</th><th>移动端</th><th>用途</th></tr></thead>
+                <tbody>
+                    <tr><td><strong>H1</strong></td><td>60px</td><td>40px</td><td>Hero 主标题</td></tr>
+                    <tr><td><strong>H2</strong></td><td>36px</td><td>28px</td><td>区块标题</td></tr>
+                    <tr><td><strong>H3</strong></td><td>24px</td><td>20px</td><td>卡片标题</td></tr>
+                    <tr><td>Body L</td><td>18px</td><td>16px</td><td>Hero 副标题</td></tr>
+                    <tr><td>Body M</td><td>16px</td><td>14px</td><td>正文</td></tr>
+                    <tr><td>Body S</td><td>14px</td><td>13px</td><td>辅助文字</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h2><span class="section-num">2</span>布局设计</h2>
+
+        <h3>栅格系统</h3>
+        <div class="code-block"><span class="ck-comment"># 桌面端功能网格（Grid width 8）</span>
+┌──────┬──────┬──────┬──────┐
+│ Card │ Card │ Card │ Card │  <span class="ck-comment">← 4列网格 (≥1200px)</span>
+└──────┴──────┴──────┴──────┘
+
+<span class="ck-comment"># 平板端（768-1199px）</span>
+┌──────────┬──────────┐
+│  Card 1  │  Card 2  │  <span class="ck-comment">← 2列网格</span>
+├──────────┼──────────┤
+│  Card 3  │  Card 4  │
+└──────────┴──────────┘
+
+<span class="ck-comment"># 移动端（&lt;768px）</span>
+┌──────────────┐
+│   Card 1     │  <span class="ck-comment">← 单列堆叠</span>
+├──────────────┤
+│   Card 2     │
+└──────────────┘</div>
+
+        <h3>间距系统（8px 基准网格）</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>间距令牌</th><th>值</th><th>应用场景</th></tr></thead>
+                <tbody>
+                    <tr><td>XXS</td><td>4px</td><td>图标与文字间距</td></tr>
+                    <tr><td>XS</td><td>8px</td><td>紧凑元素间距</td></tr>
+                    <tr><td>S</td><td>12px</td><td>按钮内边距</td></tr>
+                    <tr><td><strong>M</strong></td><td>16px</td><td>卡片内边距、段落间距</td></tr>
+                    <tr><td>L</td><td>24px</td><td>区块内元素间距</td></tr>
+                    <tr><td>XL</td><td>32px</td><td>卡片间距</td></tr>
+                    <tr><td>XXL</td><td>48px</td><td>区块间距</td></tr>
+                    <tr><td>XXXL</td><td>64-80px</td><td>大区块间距</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h2><span class="section-num">3</span>视觉设计</h2>
+
+        <h3>视觉层次（三级）</h3>
+        <div class="card-grid">
+            <div class="info-card" style="border-left: 4px solid #1473E6;">
+                <h4>Level 1 — 最高优先级</h4>
+                <p>Hero 主标题（最大字号、最粗字重）+ AI 上传交互区（高对比度、交互吸引）</p>
+            </div>
+            <div class="info-card" style="border-left: 4px solid #31A8FF;">
+                <h4>Level 2 — 中等优先级</h4>
+                <p>区块标题 H2、功能卡片标题、步骤编号</p>
+            </div>
+            <div class="info-card" style="border-left: 4px solid #8C8C8C;">
+                <h4>Level 3 — 辅助信息</h4>
+                <p>正文描述、法律声明（最小字号、最浅颜色）、页脚链接</p>
+            </div>
+        </div>
+
+        <h3>Before/After 对比设计</h3>
+        <div class="callout callout-success">
+            <p>功能卡片大量使用<strong>前后对比图</strong>（Before/After），这是该页面的核心视觉策略：左侧展示原始带背景图片，右侧展示去除背景后效果，通过视觉对比直击用户痛点，驱动转化。</p>
+        </div>
+
+        <h2><span class="section-num">4</span>交互设计</h2>
+
+        <h3>AI 上传交互组件</h3>
+        <div class="code-block">┌───────────────────────────────────────┐
+│                                       │
+│         📁  Tap to upload             │  <span class="ck-comment">← 虚线边框、上传图标</span>
+│            the image                  │     点击/拖放均可触发
+│                                       │
+│   File must be JPEG, JPG, or PNG     │  <span class="ck-comment">← 格式提示（灰色小字）</span>
+│        and up to 40MB                 │
+│                                       │
+├───────────────────────────────────────┤
+│  By uploading... you agree to the     │  <span class="ck-comment">← 法律声明</span>
+│  Adobe Terms of Use and Privacy Policy│
+└───────────────────────────────────────┘</div>
+
+        <h3>交互状态流程</h3>
+        <ol>
+            <li><strong>悬停态</strong>：边框颜色加深，背景微变，提示可交互</li>
+            <li><strong>拖放态</strong>：边框变蓝，区域高亮，提示可释放</li>
+            <li><strong>上传中</strong>：显示进度指示器</li>
+            <li><strong>错误态</strong>：红色边框 + 5 种预设错误消息</li>
+            <li><strong>成功态</strong>：显示处理后图片，可下载或继续编辑</li>
+        </ol>
+
+        <h3>按钮设计规范</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>类型</th><th>视觉样式</th><th>应用场景</th></tr></thead>
+                <tbody>
+                    <tr><td><span class="tag tag-blue">Primary</span></td><td>蓝色实心 <code>#1473E6</code>，白色文字</td><td>免费试用、立即购买</td></tr>
+                    <tr><td><span class="tag tag-gray">Secondary</span></td><td>白色背景，蓝色边框和文字</td><td>了解更多</td></tr>
+                    <tr><td><span class="tag tag-gray">Tertiary</span></td><td>无边框，蓝色文字带下划线</td><td>查看详情、链接跳转</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h2><span class="section-num">5</span>动效设计</h2>
+
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>元素</th><th>动效</th><th>时长</th><th>缓动曲线</th></tr></thead>
+                <tbody>
+                    <tr><td>页面滚动</td><td>内容渐入（Fade In + Slide Up）</td><td>300ms</td><td>ease-out</td></tr>
+                    <tr><td>卡片悬停</td><td>轻微上浮 + 阴影增强</td><td>200ms</td><td>ease</td></tr>
+                    <tr><td>按钮悬停</td><td>背景色渐变过渡</td><td>150ms</td><td>ease</td></tr>
+                    <tr><td>AI 上传区悬停</td><td>边框颜色过渡</td><td>200ms</td><td>ease</td></tr>
+                    <tr><td>图片加载</td><td>骨架屏 → 淡入</td><td>400ms</td><td>ease-out</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <p>动效遵循 Spectrum 设计原则：<strong>目的性</strong>（每个动效有明确功能目的）、<strong>克制性</strong>（不使用装饰性动画）、<strong>一致性</strong>（全站统一曲线和时长）。</p>
+
+        <h2><span class="section-num">6</span>响应式设计</h2>
+
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>断点</th><th>宽度范围</th><th>布局变化</th></tr></thead>
+                <tbody>
+                    <tr><td>Mobile S</td><td>&lt; 414px</td><td>单列，最小间距</td></tr>
+                    <tr><td>Mobile</td><td>414px - 767px</td><td>单列，紧凑布局</td></tr>
+                    <tr><td>Tablet</td><td>768px - 1199px</td><td>2列网格，中等间距</td></tr>
+                    <tr><td>Desktop</td><td>1200px - 1919px</td><td>4列网格，完整布局</td></tr>
+                    <tr><td>Desktop L</td><td>≥ 1920px</td><td>内容居中，最大宽度限制</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h2><span class="section-num">7</span>设计总结</h2>
+
+        <h3>设计亮点</h3>
+        <div class="card-grid">
+            <div class="info-card">
+                <div class="card-icon">🎯</div>
+                <h4>即时体验设计</h4>
+                <p>AI 上传组件放在 Hero 区首位，用户无需下载即可体验核心功能，大幅降低体验门槛。</p>
+            </div>
+            <div class="info-card">
+                <div class="card-icon">🖼️</div>
+                <h4>Before/After 对比</h4>
+                <p>功能展示采用前后对比图，直击用户痛点，效果直观有力。</p>
+            </div>
+            <div class="info-card">
+                <div class="card-icon">📋</div>
+                <h4>渐进式信息披露</h4>
+                <p>从核心价值 → 功能详解 → 操作教程，信息层层递进，不 overwhelm 用户。</p>
+            </div>
+            <div class="info-card">
+                <div class="card-icon">🎨</div>
+                <h4>Spectrum 一致性</h4>
+                <p>严格遵循 Adobe 统一设计系统，品牌识别度高，跨产品体验一致。</p>
+            </div>
+        </div>
+
+        <div class="summary-box">
+            <h3>可借鉴的设计策略</h3>
+            <ul style="margin-top: 8px;">
+                <li><strong>Hero 区即时体验</strong> → 适用于 SaaS 产品着陆页、工具类产品</li>
+                <li><strong>Before/After 对比</strong> → 适用于任何有"改造效果"的产品</li>
+                <li><strong>5 步操作教程</strong> → 适用于复杂工具的用户引导</li>
+                <li><strong>多级 CTA 策略</strong> → 适用于订阅制产品的转化漏斗</li>
+                <li><strong>完整错误状态设计</strong> → 适用于任何含文件上传的交互</li>
+            </ul>
+        </div>
+
+    </div>
+
+    <!-- Footer -->
+    <div class="report-footer">
+        <p>分析报告生成于 2026-06-20 ｜ 分析对象：
+            <a href="https://www.adobe.com/products/photoshop/remove-background.html" target="_blank">adobe.com/products/photoshop/remove-background</a>
+        </p>
+        <p style="margin-top: 8px; opacity: 0.5;">本报告基于公开网页内容分析，技术栈为推断结论，仅供参考。</p>
+    </div>
+
+</div>
+
+<script>
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+
+        if (tabName === 'arch') {
+            document.querySelectorAll('.tab-btn')[0].classList.add('active');
+            document.getElementById('tab-arch').classList.add('active');
+        } else {
+            document.querySelectorAll('.tab-btn')[1].classList.add('active');
+            document.getElementById('tab-ui').classList.add('active');
+        }
+    }
+</script>
+</body>
+</html>
